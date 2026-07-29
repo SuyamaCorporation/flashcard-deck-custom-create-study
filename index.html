@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>フラッシュカード デッキ カスタム作成・学習</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+.card-3d{perspective:1000px;}
+.card-inner{transform-style:preserve-3d;transition:transform 0.5s;cursor:pointer;}
+.card-inner.flipped{transform:rotateY(180deg);}
+.card-front,.card-back{backface-visibility:hidden;position:absolute;inset:0;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:24px;flex-direction:column;}
+.card-back{transform:rotateY(180deg);}
+</style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen p-4">
+<div class="max-w-3xl mx-auto">
+  <h1 class="text-2xl font-bold text-center mb-4">🗂️ カスタム フラッシュカード</h1>
+
+  <div class="flex gap-2 mb-4">
+    <button id="tabDecks" class="px-4 py-2 rounded bg-blue-600 font-semibold text-sm transition" aria-label="デッキ一覧">📚 デッキ</button>
+    <button id="tabCreate" class="px-4 py-2 rounded bg-gray-700 font-semibold text-sm transition" aria-label="カード作成">✏️ 作成</button>
+    <button id="tabStudy" class="px-4 py-2 rounded bg-gray-700 font-semibold text-sm transition" aria-label="学習">🎯 学習</button>
+  </div>
+
+  <!-- Decks Tab -->
+  <div id="sectionDecks">
+    <div class="bg-gray-800 rounded-lg p-4 mb-3">
+      <div class="flex gap-2">
+        <input type="text" id="newDeckName" placeholder="新しいデッキ名" class="flex-1 bg-gray-700 rounded px-3 py-2 text-sm" aria-label="新しいデッキ名">
+        <button id="createDeckBtn" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded text-sm transition" aria-label="デッキを作成">作成</button>
+      </div>
+    </div>
+    <div id="deckList" class="space-y-2"></div>
+  </div>
+
+  <!-- Create Tab -->
+  <div id="sectionCreate" class="hidden">
+    <div class="bg-gray-800 rounded-lg p-4 mb-3">
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="font-semibold">カードを追加: <span id="currentDeckName" class="text-yellow-300">—</span></h2>
+        <select id="deckSelect" class="bg-gray-700 rounded px-2 py-1 text-sm" aria-label="デッキを選択"></select>
+      </div>
+      <div class="space-y-2">
+        <textarea id="cardFront" rows="3" placeholder="表面（質問・単語）" class="w-full bg-gray-700 rounded px-3 py-2 text-sm resize-none" aria-label="カード表面"></textarea>
+        <textarea id="cardBack" rows="3" placeholder="裏面（答え・意味）" class="w-full bg-gray-700 rounded px-3 py-2 text-sm resize-none" aria-label="カード裏面"></textarea>
+        <div class="flex gap-2">
+          <button id="addCardBtn" class="flex-1 bg-blue-600 hover:bg-blue-700 py-2 rounded font-semibold text-sm transition" aria-label="カードを追加">カードを追加</button>
+          <button id="exportBtn" class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded text-sm transition" aria-label="JSONでエクスポート">📤 JSON</button>
+          <label class="bg-gray-600 hover:bg-gray-500 px-4 py-2 rounded text-sm transition cursor-pointer" aria-label="JSONをインポート">📥 インポート<input type="file" accept=".json" class="hidden" id="importFile"></label>
+        </div>
+      </div>
+    </div>
+    <div id="cardList" class="space-y-1"></div>
+  </div>
+
+  <!-- Study Tab -->
+  <div id="sectionStudy" class="hidden">
+    <div class="flex justify-between items-center mb-3">
+      <div>
+        <select id="studyDeckSelect" class="bg-gray-700 rounded px-2 py-1 text-sm" aria-label="学習するデッキを選択"></select>
+      </div>
+      <div class="text-sm text-gray-400">
+        <span id="studyProgress">0/0</span> | 正解: <span id="studyScore" class="text-green-300">0</span>
+      </div>
+    </div>
+
+    <div class="card-3d mb-4" style="height:200px;">
+      <div class="card-inner" id="studyCard" style="height:200px;" tabindex="0" role="button" aria-label="カードをクリックして裏を表示">
+        <div class="card-front bg-blue-900 border-2 border-blue-600">
+          <p class="text-xs text-blue-300 mb-3">表面</p>
+          <p class="text-xl font-bold text-center" id="studyFrontText"></p>
+        </div>
+        <div class="card-back bg-green-900 border-2 border-green-600">
+          <p class="text-xs text-green-300 mb-3">裏面</p>
+          <p class="text-xl font-bold text-center" id="studyBackText"></p>
+        </div>
+      </div>
+    </div>
+
+    <div id="studyBtns" class="flex gap-3 justify-center mb-4">
+      <button id="studyBad" class="bg-red-700 hover:bg-red-800 px-6 py-3 rounded-lg font-semibold transition" aria-label="不正解">✗ 不正解</button>
+      <button id="studyGood" class="bg-green-600 hover:bg-green-700 px-6 py-3 rounded-lg font-semibold transition" aria-label="正解">✓ 正解</button>
+    </div>
+
+    <!-- Leitner boxes -->
+    <div class="bg-gray-800 rounded-lg p-3">
+      <h3 class="text-sm font-semibold text-yellow-300 mb-2">Leitner 箱</h3>
+      <div class="flex gap-2">
+        <div id="lbox1" class="flex-1 bg-red-900 rounded p-2 text-center text-xs">箱1<br><span class="font-bold text-white">0</span></div>
+        <div id="lbox2" class="flex-1 bg-orange-900 rounded p-2 text-center text-xs">箱2<br><span class="font-bold text-white">0</span></div>
+        <div id="lbox3" class="flex-1 bg-yellow-900 rounded p-2 text-center text-xs">箱3<br><span class="font-bold text-white">0</span></div>
+        <div id="lbox4" class="flex-1 bg-blue-900 rounded p-2 text-center text-xs">箱4<br><span class="font-bold text-white">0</span></div>
+        <div id="lbox5" class="flex-1 bg-green-900 rounded p-2 text-center text-xs">箱5<br><span class="font-bold text-white">0</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const LS='custom_flashcard_v1';
+let data=JSON.parse(localStorage.getItem(LS)||'{"decks":[],"progress":{}}');
+let studyQueue=[], studyIdx=0, studyScore=0, currentStudyDeck=null;
+
+function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function save() { localStorage.setItem(LS,JSON.stringify(data)); }
+
+function switchTab(tab) {
+  ['Decks','Create','Study'].forEach(t=>{
+    document.getElementById(`section${t}`).classList.toggle('hidden',t!==tab);
+    document.getElementById(`tab${t}`).classList.toggle('bg-blue-600',t===tab);
+    document.getElementById(`tab${t}`).classList.toggle('bg-gray-700',t!==tab);
+  });
+  if(tab==='Create') renderCardList();
+  if(tab==='Decks') renderDeckList();
+  if(tab==='Study') { populateStudyDecks(); startStudy(); }
+  updateDeckSelects();
+}
+
+document.getElementById('tabDecks').addEventListener('click',()=>switchTab('Decks'));
+document.getElementById('tabCreate').addEventListener('click',()=>switchTab('Create'));
+document.getElementById('tabStudy').addEventListener('click',()=>switchTab('Study'));
+
+function renderDeckList() {
+  const el=document.getElementById('deckList');
+  el.innerHTML='';
+  if(data.decks.length===0) { el.innerHTML='<p class="text-gray-400 text-sm text-center">デッキがありません。作成してください。</p>'; return; }
+  data.decks.forEach((deck,i)=>{
+    const done=deck.cards.filter((_,ci)=>(data.progress[`${i}_${ci}`]||1)>=5).length;
+    const div=document.createElement('div');
+    div.className='flex justify-between items-center bg-gray-800 rounded-lg px-4 py-3';
+    div.innerHTML=`
+      <div>
+        <span class="font-semibold">${escHtml(deck.name)}</span>
+        <span class="text-xs text-gray-400 ml-2">${deck.cards.length}枚</span>
+        <span class="text-xs text-green-400 ml-2">完了: ${done}枚</span>
+      </div>
+      <div class="flex gap-2">
+        <button class="study-deck-btn text-xs bg-blue-700 hover:bg-blue-600 px-3 py-1 rounded transition" data-idx="${i}" aria-label="${escHtml(deck.name)}を学習">学習</button>
+        <button class="del-deck-btn text-xs bg-red-900 hover:bg-red-800 px-2 py-1 rounded transition" data-idx="${i}" aria-label="${escHtml(deck.name)}を削除">削除</button>
+      </div>`;
+    el.appendChild(div);
+  });
+  document.querySelectorAll('.study-deck-btn').forEach(btn=>btn.addEventListener('click',()=>{
+    currentStudyDeck=parseInt(btn.dataset.idx); switchTab('Study');
+  }));
+  document.querySelectorAll('.del-deck-btn').forEach(btn=>btn.addEventListener('click',()=>{
+    if(confirm(`「${data.decks[parseInt(btn.dataset.idx)].name}」を削除しますか？`)) {
+      data.decks.splice(parseInt(btn.dataset.idx),1); save(); renderDeckList();
+    }
+  }));
+}
+
+document.getElementById('createDeckBtn').addEventListener('click',()=>{
+  const name=document.getElementById('newDeckName').value.trim();
+  if(!name) return;
+  data.decks.push({name,cards:[]}); save();
+  document.getElementById('newDeckName').value='';
+  renderDeckList(); updateDeckSelects();
+});
+
+function updateDeckSelects() {
+  ['deckSelect','studyDeckSelect'].forEach(id=>{
+    const sel=document.getElementById(id);
+    sel.innerHTML=data.decks.map((d,i)=>`<option value="${i}">${escHtml(d.name)}</option>`).join('');
+    if(currentStudyDeck!==null && id==='studyDeckSelect') sel.value=currentStudyDeck;
+  });
+}
+
+document.getElementById('addCardBtn').addEventListener('click',()=>{
+  const front=document.getElementById('cardFront').value.trim();
+  const back=document.getElementById('cardBack').value.trim();
+  const deckIdx=parseInt(document.getElementById('deckSelect').value);
+  if(!front||!back||isNaN(deckIdx)) return;
+  data.decks[deckIdx].cards.push({front,back});
+  save();
+  document.getElementById('cardFront').value='';
+  document.getElementById('cardBack').value='';
+  renderCardList();
+});
+
+function renderCardList() {
+  const deckIdx=parseInt(document.getElementById('deckSelect').value||0);
+  const el=document.getElementById('cardList');
+  el.innerHTML='';
+  if(isNaN(deckIdx)||!data.decks[deckIdx]) return;
+  const deck=data.decks[deckIdx];
+  document.getElementById('currentDeckName').textContent=deck.name;
+  deck.cards.forEach((card,i)=>{
+    const div=document.createElement('div');
+    div.className='flex justify-between items-center bg-gray-800 rounded px-3 py-2 text-sm';
+    div.innerHTML=`<span class="text-gray-300 truncate flex-1">${escHtml(card.front)}</span><span class="text-gray-500 mx-2">→</span><span class="text-gray-300 truncate flex-1">${escHtml(card.back)}</span>
+      <button class="del-card ml-2 text-gray-500 hover:text-red-400 text-xs" data-deck="${deckIdx}" data-card="${i}" aria-label="カードを削除">✕</button>`;
+    el.appendChild(div);
+  });
+  document.querySelectorAll('.del-card').forEach(btn=>btn.addEventListener('click',()=>{
+    data.decks[parseInt(btn.dataset.deck)].cards.splice(parseInt(btn.dataset.card),1);
+    save(); renderCardList();
+  }));
+}
+
+document.getElementById('deckSelect').addEventListener('change',renderCardList);
+
+document.getElementById('exportBtn').addEventListener('click',()=>{
+  const deckIdx=parseInt(document.getElementById('deckSelect').value);
+  if(isNaN(deckIdx)) return;
+  const json=JSON.stringify(data.decks[deckIdx],null,2);
+  const a=document.createElement('a'); a.download=`${data.decks[deckIdx].name}.json`;
+  a.href=URL.createObjectURL(new Blob([json],{type:'application/json'})); a.click();
+});
+
+document.getElementById('importFile').addEventListener('change',e=>{
+  const file=e.target.files[0]; if(!file) return;
+  const reader=new FileReader();
+  reader.onload=ev=>{
+    try { const deck=JSON.parse(ev.target.result); data.decks.push(deck); save(); renderDeckList(); updateDeckSelects(); }
+    catch(e) { alert('JSONファイルが不正です'); }
+  };
+  reader.readAsText(file);
+});
+
+function populateStudyDecks() {
+  updateDeckSelects();
+  document.getElementById('studyDeckSelect').addEventListener('change',startStudy);
+}
+
+function startStudy() {
+  const deckIdx=currentStudyDeck!==null?currentStudyDeck:parseInt(document.getElementById('studyDeckSelect').value||0);
+  if(isNaN(deckIdx)||!data.decks[deckIdx]) return;
+  currentStudyDeck=deckIdx;
+  document.getElementById('studyDeckSelect').value=deckIdx;
+  const deck=data.decks[deckIdx];
+  studyQueue=deck.cards.map((_,i)=>i).filter(i=>(data.progress[`${deckIdx}_${i}`]||1)<5);
+  studyQueue.sort((a,b)=>(data.progress[`${deckIdx}_${a}`]||1)-(data.progress[`${deckIdx}_${b}`]||1));
+  studyIdx=0; studyScore=0;
+  document.getElementById('studyScore').textContent=0;
+  document.getElementById('studyCard').classList.remove('flipped');
+  showStudyCard(deckIdx);
+  updateLeitnerBoxes(deckIdx);
+}
+
+function showStudyCard(deckIdx) {
+  if(studyQueue.length===0) {
+    document.getElementById('studyFrontText').textContent='🎉 完了！';
+    document.getElementById('studyBackText').textContent='全カード習得済み！';
+    document.getElementById('studyProgress').textContent='完了';
+    return;
+  }
+  const cardIdx=studyQueue[studyIdx%studyQueue.length];
+  const card=data.decks[deckIdx].cards[cardIdx];
+  document.getElementById('studyFrontText').textContent=card.front;
+  document.getElementById('studyBackText').textContent=card.back;
+  document.getElementById('studyCard').classList.remove('flipped');
+  document.getElementById('studyProgress').textContent=`${studyIdx%studyQueue.length+1}/${studyQueue.length}`;
+}
+
+document.getElementById('studyCard').addEventListener('click',()=>document.getElementById('studyCard').classList.toggle('flipped'));
+
+function rateStudy(good) {
+  if(studyQueue.length===0||currentStudyDeck===null) return;
+  const cardIdx=studyQueue[studyIdx%studyQueue.length];
+  const key=`${currentStudyDeck}_${cardIdx}`;
+  const box=data.progress[key]||1;
+  data.progress[key]=good?Math.min(5,box+1):1;
+  save();
+  if(good) { studyScore++; document.getElementById('studyScore').textContent=studyScore; }
+  if(data.progress[key]>=5) { studyQueue.splice(studyIdx%studyQueue.length,1); }
+  else { studyIdx++; }
+  if(studyQueue.length>0) showStudyCard(currentStudyDeck);
+  else showStudyCard(currentStudyDeck);
+  updateLeitnerBoxes(currentStudyDeck);
+}
+
+function updateLeitnerBoxes(deckIdx) {
+  const deck=data.decks[deckIdx];
+  for(let b=1;b<=5;b++) {
+    const count=deck.cards.filter((_,i)=>(data.progress[`${deckIdx}_${i}`]||1)===b).length;
+    document.getElementById(`lbox${b}`).querySelector('span').textContent=count;
+  }
+}
+
+document.getElementById('studyBad').addEventListener('click',()=>rateStudy(false));
+document.getElementById('studyGood').addEventListener('click',()=>rateStudy(true));
+
+// Sample deck
+if(data.decks.length===0) {
+  data.decks.push({name:'サンプル: プログラミング用語',cards:[
+    {front:'Algorithm',back:'アルゴリズム: 問題を解くための手順'},
+    {front:'Variable',back:'変数: データを格納する名前付きの場所'},
+    {front:'Loop',back:'ループ: 繰り返し処理'},
+    {front:'Function',back:'関数: 再利用可能なコードブロック'},
+    {front:'Array',back:'配列: 複数のデータをまとめて管理'},
+  ]});
+  save();
+}
+
+renderDeckList(); updateDeckSelects();
+</script>
+</body>
+</html>
